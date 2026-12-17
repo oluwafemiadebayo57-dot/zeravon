@@ -3,133 +3,182 @@
 
 import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase";
-import { collection, getDocs, addDoc, deleteDoc, doc, query, orderBy, serverTimestamp } from "firebase/firestore";
-import { BlockedSlot } from "@/lib/types";
-import { TIME_SLOTS } from "@/lib/constants";
+import {
+  collection,
+  addDoc,
+  getDocs,
+  deleteDoc,
+  doc,
+  serverTimestamp,
+} from "firebase/firestore";
 
-export default function AvailabilityPage() {
-  const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([]);
-  const [loading, setLoading] = useState(true);
-  
+type BlockedItem = {
+  id: string;
+  date: string;
+  time: string;
+};
+
+export default function ManageAvailabilityPage() {
   const [date, setDate] = useState("");
-  const [time, setTime] = useState("All Day");
+  const [time, setTime] = useState("All Day (Entire Day)");
+  const [blockedTimes, setBlockedTimes] = useState<BlockedItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const fetchBlockedSlots = async () => {
+  const fetchBlocked = async () => {
     try {
-      const q = query(collection(db, "blocked_slots"), orderBy("date", "asc"));
-      const querySnapshot = await getDocs(q);
-      const data = querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as BlockedSlot[];
-      setBlockedSlots(data);
-    } catch (error) {
-      console.error("Error fetching blocks:", error);
+      const snap = await getDocs(collection(db, "availability"));
+      const items: BlockedItem[] = snap.docs.map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          date: data.date ?? "",
+          time: data.time ?? "All Day (Entire Day)",
+        };
+      });
+      setBlockedTimes(items);
+    } catch (err) {
+      console.error("Error loading availability:", err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBlockedSlots();
+    fetchBlocked();
   }, []);
 
   const handleBlock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!date) return;
-    
+
     setSaving(true);
     try {
-      await addDoc(collection(db, "blocked_slots"), {
+      await addDoc(collection(db, "availability"), {
         date,
         time,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
       });
       setDate("");
-      setTime("All Day");
-      fetchBlockedSlots();
-    } catch (error) {
-      alert("Error blocking time.");
+      setTime("All Day (Entire Day)");
+      await fetchBlocked();
+    } catch (err) {
+      console.error("Error blocking time:", err);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleUnblock = async (id: string) => {
-    if (!confirm("Remove this block? Clients will be able to book this time again.")) return;
+  const handleDelete = async (id: string) => {
     try {
-      await deleteDoc(doc(db, "blocked_slots", id));
-      setBlockedSlots(blockedSlots.filter(b => b.id !== id));
-    } catch (error) {
-      alert("Error unblocking time.");
+      await deleteDoc(doc(db, "availability", id));
+      setBlockedTimes((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      console.error("Error removing blocked time:", err);
     }
-  };
-
-  const inputStyle = {
-    width: "100%", padding: "12px", borderRadius: "8px", 
-    border: "1px solid #E5E7EB", fontSize: "0.95rem", 
-    color: "#111", backgroundColor: "#FFF"
   };
 
   return (
     <div>
-      <h1 style={{ fontSize: "2rem", color: "var(--secondary)", marginBottom: "30px" }}>Manage Availability</h1>
-      
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "30px", alignItems: "start" }}>
-        
-        {/* Form to Block */}
-        <div style={{ backgroundColor: "white", padding: "30px", borderRadius: "12px", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
-          <h2 style={{ fontSize: "1.2rem", marginBottom: "20px", color: "var(--secondary)" }}>Block a Date or Time</h2>
-          <p style={{ fontSize: "0.9rem", color: "#6B7280", marginBottom: "20px" }}>
-            Block out holidays, lunch breaks, or times you are already booked externally.
+      <h1 className="admin-page-title">Manage Availability</h1>
+
+      <div className="admin-two-col-grid">
+        {/* LEFT CARD: BLOCK DATE/TIME */}
+        <div className="admin-card">
+          <h2 style={{ fontSize: "1.15rem", marginBottom: "10px" }}>
+            Block a Date or Time
+          </h2>
+          <p className="admin-empty-state" style={{ marginBottom: "20px" }}>
+            Block out holidays, lunch breaks, or times you are already booked
+            externally.
           </p>
-          
-          <form onSubmit={handleBlock} style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <div>
-              <label style={{ display: "block", marginBottom: "6px", fontWeight: 600, fontSize: "0.9rem" }}>Date</label>
-              <input required type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} min={new Date().toISOString().split("T")[0]} />
+
+          <form onSubmit={handleBlock}>
+            <div className="admin-form-group">
+              <label className="admin-label" htmlFor="block-date">
+                Date
+              </label>
+              <input
+                id="block-date"
+                type="date"
+                className="admin-input"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+              />
             </div>
-            
-            <div>
-              <label style={{ display: "block", marginBottom: "6px", fontWeight: 600, fontSize: "0.9rem" }}>Time</label>
-              <select value={time} onChange={e => setTime(e.target.value)} style={inputStyle}>
-                <option value="All Day">All Day (Entire Date)</option>
-                {TIME_SLOTS.map(t => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
+
+            <div className="admin-form-group">
+              <label className="admin-label" htmlFor="block-time">
+                Time
+              </label>
+              <select
+                id="block-time"
+                className="admin-select"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              >
+                <option value="All Day (Entire Day)">
+                  All Day (Entire Day)
+                </option>
+                <option value="Morning (08:00 - 12:00)">
+                  Morning (08:00 - 12:00)
+                </option>
+                <option value="Afternoon (12:00 - 17:00)">
+                  Afternoon (12:00 - 17:00)
+                </option>
+                <option value="Evening (17:00 - 20:00)">
+                  Evening (17:00 - 20:00)
+                </option>
               </select>
             </div>
 
-            <button type="submit" disabled={saving} className="btn-primary" style={{ marginTop: "10px" }}>
+            <button
+              type="submit"
+              className="admin-btn-primary"
+              disabled={saving}
+            >
               {saving ? "Blocking..." : "Block Time"}
             </button>
           </form>
         </div>
 
-        {/* List of Blocks */}
-        <div style={{ backgroundColor: "white", padding: "30px", borderRadius: "12px", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
-          <h2 style={{ fontSize: "1.2rem", marginBottom: "20px", color: "var(--secondary)" }}>Blocked Times</h2>
-          
-          {loading ? <p>Loading...</p> : blockedSlots.length === 0 ? (
-            <p style={{ color: "#6B7280", fontSize: "0.9rem" }}>You haven't blocked any times yet.</p>
+        {/* RIGHT CARD: BLOCKED TIMES */}
+        <div className="admin-card">
+          <h2 style={{ fontSize: "1.15rem", marginBottom: "14px" }}>
+            Blocked Times
+          </h2>
+
+          {loading ? (
+            <p className="admin-empty-state">Loading blocked times...</p>
+          ) : blockedTimes.length === 0 ? (
+            <p className="admin-empty-state">
+              You haven&apos;t blocked any times yet.
+            </p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "400px", overflowY: "auto" }}>
-              {blockedSlots.map(slot => (
-                <div key={slot.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px", backgroundColor: "#F9FAFB", border: "1px solid #E5E7EB", borderRadius: "8px" }}>
+            <div className="admin-list">
+              {blockedTimes.map((item) => (
+                <div key={item.id} className="admin-list-item">
                   <div>
-                    <strong style={{ color: "var(--secondary)" }}>{slot.date}</strong>
-                    <span style={{ color: "#6B7280", marginLeft: "10px", fontSize: "0.9rem" }}>{slot.time}</span>
+                    <strong style={{ display: "block", color: "#111" }}>
+                      {item.date}
+                    </strong>
+                    <span style={{ fontSize: "0.9rem", color: "#6b7280" }}>
+                      {item.time}
+                    </span>
                   </div>
-                  <button onClick={() => handleUnblock(slot.id!)} style={{ background: "none", border: "none", color: "#EF4444", cursor: "pointer", fontWeight: 600, fontSize: "0.85rem" }}>
-                    Unblock
+                  <button
+                    type="button"
+                    className="admin-btn-danger"
+                    onClick={() => handleDelete(item.id)}
+                  >
+                    Remove
                   </button>
                 </div>
               ))}
             </div>
           )}
         </div>
-
       </div>
     </div>
   );

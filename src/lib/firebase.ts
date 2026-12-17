@@ -1,6 +1,10 @@
 // src/lib/firebase.ts
 import { initializeApp, getApps, getApp, FirebaseApp } from "firebase/app";
-import { initializeFirestore, getFirestore, Firestore } from "firebase/firestore";
+import {
+  initializeFirestore,
+  getFirestore,
+  Firestore,
+} from "firebase/firestore";
 import { getAuth, Auth } from "firebase/auth";
 
 const firebaseConfig = {
@@ -16,12 +20,14 @@ const firebaseConfig = {
 const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
 let db: Firestore;
+
 try {
   db = initializeFirestore(app, {
-    // REMOVED useFetchStreams: false
-    experimentalForceLongPolling: true, 
+    experimentalForceLongPolling: true,
+    useFetchStreams: false,
   });
-} catch (error) {
+} catch {
+  // Handles Next.js Fast Refresh / HMR where Firestore is already initialized
   db = getFirestore(app);
 }
 
