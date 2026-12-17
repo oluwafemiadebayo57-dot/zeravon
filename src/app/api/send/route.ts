@@ -2,9 +2,19 @@
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 export async function POST(req: Request) {
+  const apiKey = process.env.RESEND_API_KEY;
+
+  if (!apiKey) {
+    console.error("RESEND_API_KEY is not set");
+    return NextResponse.json(
+      { error: 'Email service is not configured.' },
+      { status: 500 }
+    );
+  }
+
+  const resend = new Resend(apiKey);
+
   try {
     const { to, subject, html } = await req.json();
 
@@ -13,7 +23,7 @@ export async function POST(req: Request) {
 
     const { data, error } = await resend.emails.send({
       // Updated to use your custom domain email
-      from: 'Zeravon <info@zeravon.org>', 
+      from: 'Zeravon <info@zeravon.org>',
       to: recipients,
       subject: subject,
       html: html,
