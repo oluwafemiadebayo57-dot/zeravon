@@ -25,7 +25,7 @@ try {
   db = initializeFirestore(app, {
     experimentalForceLongPolling: true,
     useFetchStreams: false,
-  });
+  } as any);
 } catch {
   // Handles Next.js Fast Refresh / HMR where Firestore is already initialized
   db = getFirestore(app);
